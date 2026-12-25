@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>舞蹈考研刷题</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", sans-serif; background: #f5f5f7; color: #1d1d1f; }
+  .container { max-width: 720px; margin: 0 auto; padding: 16px; }
+  .card { background: #fff; border-radius: 14px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+  h1 { font-size: 22px; margin-bottom: 12px; }
+  h2 { font-size: 17px; margin-bottom: 10px; line-height: 1.5; }
+  button { cursor: pointer; border: none; border-radius: 10px; padding: 10px 16px; font-size: 15px; }
+  button:disabled { opacity: .4; cursor: default; }
+  .primary { background: #0071e3; color: #fff; width: 100%; }
+  .secondary { background: #e8e8ed; color: #1d1d1f; }
+  select, textarea { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid #d2d2d7; font-size: 15px; margin-bottom: 10px; }
+  .option { display: block; padding: 12px; border: 1px solid #d2d2d7; border-radius: 10px; margin-bottom: 8px; }
+  .option.correct { border-color: #34c759; background: #f0fff4; }
+  .option.wrong { border-color: #ff3b30; background: #fff5f5; }
+  .analysis { background: #f5f5f7; border-radius: 10px; padding: 12px; margin-top: 12px; font-size: 14px; line-height: 1.7; }
+  .muted { color: #86868b; font-size: 13px; }
+  .row { display: flex; gap: 10px; }
+  .row button { flex: 1; }
+  .progress { height: 6px; background: #e8e8ed; border-radius: 3px; overflow: hidden; margin-bottom: 14px; }
+  .progress > div { height: 100%; background: #0071e3; }
+  .tag { font-size: 12px; color: #0071e3; margin-bottom: 8px; }
+  .wrong-item { padding: 10px 0; border-bottom: 1px solid #eee; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="container" id="app"></div>
+<script>
+// ============ 题目数据：你以后只需要改这里 ============
+// type: single=单选 multi=多选 judge=判断 qa=简答
+// single 的 answer 是正确选项序号（0=第1个）；multi 的 answer 是数组如 [0,2]；judge 是 true/false；qa 的 answer 是参考答案
+// id 必须唯一、发布出去之后不要改，否则别人的错题本会对不上
+const QUESTIONS = [
+  {id:1, type:'single', subject:'中国古代舞蹈史', chapter:'先秦两汉',
+   q:'《毛诗序》说：“情动于中而形于言，言之不足故嗟叹之”，嗟叹之不足时，接下来是？',
+   options:['歌之','咏歌之','手之舞之，足之蹈之','钟鼓乐之'], answer:2,
+   analysis:'常见表述为“咏歌之不足，不知手之舞之，足之蹈之也”。考点：先秦诗乐舞一体。'},
+  {id:2, type:'single', subject:'中国古代舞蹈史', chapter:'隋唐',
+   q:'相传与唐玄宗、杨贵妃相关的大型乐舞是？',
+   options:['《霓裳羽衣舞》','《剑器舞》','《胡旋舞》','《柘枝舞》'], answer:0,
+   analysis:'《霓裳羽衣曲/舞》相传经唐玄宗改制、杨贵妃善舞。'},
+  {id:3, type:'multi', subject:'舞蹈基础理论', chapter:'舞蹈语言',
+   q:'下列哪些通常被视为舞蹈语言的基本构成因素？',
+   options:['动作','姿态','步法','价格'], answer:[0,1,2],
+   analysis:'常见教材把动作、姿态、步法、造型等视为舞蹈语言构成因素；不同教材表述有差异，以你的目标院校指定教材为准。'},
+  {id:4, type:'judge', subject:'芭蕾基础', chapter:'芭蕾常识',
+   q:'芭蕾起源于意大利文艺复兴时期，后在法国发展兴盛。', options:[], answer:true,
+   analysis:'芭蕾孕育于意大利，成形并兴盛于法国，后有俄罗斯学派等发展。'},
+  {id:5, type:'judge', subject:'中国民间舞', chapter:'傣族',
+   q:'“三道弯”是傣族舞蹈典型的体态特征之一。', options:[], answer:true,
+   analysis:'常见教材观点；具体表述以你的参考书为准。'},
+  {id:6, type:'qa', subject:'舞蹈艺术概论', chapter:'艺术特征',
+   q:'名词解释：舞蹈艺术', options:[],
+   answer:'常见采分点：1）以经过提炼、组织、美化的人体动作为手段；2）表现人的思想情感与生活；3）在时空中展现，具有形象性与感染性；4）常与音乐等综合呈现。注意：按目标院校指定教材的定义背诵。',
+   analysis:'按教材原文背，关键词别漏。'}
+];
+
+// ============ 下面的代码先不用懂，照抄即可 ============
+const TYPE_NAME = { single:'单选', multi:'多选', judge:'判断', qa:'简答' };
+const app = document.getElementById('app');
+let state = { view:'home' };
+
+const store = {
+  get wrong() { try { return JSON.parse(localStorage.getItem('dq_wrong')) || [] } catch(e){ return [] } },
+  set wrong(v) { localStorage.setItem('dq_wrong', JSON.stringify(v)) },
+};
+
+function subjects(){ return [...new Set(QUESTIONS.map(q=>q.subject))]; }
+function chapters(s){ return [...new Set(QUESTIONS.filter(q=>q.subject===s).map(q=>q.chapter))]; }
+
+function render(){
+  if(state.view==='home') renderHome();
+  else if(state.view==='quiz') renderQuiz();
+  else if(state.view==='result') renderResult();
+  else if(state.view==='wrong') renderWrong();
+}
+
+function renderHome(){
+  const subs = subjects();
+  const selSub = state.filter ? state.filter.sub : subs[0];
+  const chs = chapters(selSub);
+  app.innerHTML = `
+   <div class="card">
+     <h1>舞蹈考研刷题</h1>
+     <p class="muted">客观题自动判分，简答题看参考答案自评；错题自动收录到本机错题本。</p>
+   </div>
+   <div class="card">
+     <h2>开始刷题</h2>
+     <select id="selSub">${subs.map(s=>`<option ${s===selSub?'selected':''}>${s}</option>`).join('')}</select>
+     <select id="selCh">
+       <option value="">全部章节</option>
+       ${chs.map(c=>`<option ${state.filter&&state.filter.ch===c?'selected':''}>${c}</option>`).join('')}
+     </select>
+     <select id="selNum">
+       <option value="0">全部题目</option>
+       <option value="10">10 题</option>
+       <option value="20" ${(!state.filter||state.filter.num===20)?'selected':''}>20 题</option>
+       <option value="30">30 题</option>
+     </select>
+     <button class="primary" onclick="startFromHome()">开始</button>
+   </div>
+   <div class="card">
+     <button class="secondary" style="width:100%" onclick="state.view='wrong';render()">错题本（${store.wrong.length}）</button>
+     <p class="muted" style="margin-top:10px">记录只存在这台设备的浏览器里，清浏览器数据会丢失。</p>
+   </div>`;
+  document.getElementById('selSub').onchange = e => { state.filter = { sub:e.target.value, ch:'', num:20 }; render(); };
+}
+
+function startFromHome(){
+  state.filter = {
+    sub: document.getElementById('selSub').value,
+    ch: document.getElementById('selCh').value,
+    num: parseInt(document.getElementById('selNum').value)
+  };
+  startQuiz();
+}
+
+function startQuiz(list){
+  let qs;
+  if(Array.isArray(list) && list.length){
+    qs = list;
+  } else {
+    const f = state.filter || { sub:subjects()[0], ch:'', num:20 };
+    qs = QUESTIONS.filter(q => q.subject===f.sub && (!f.ch || q.chapter===f.ch));
+    if(f.num>0) qs = qs.slice(0, f.num);
+  }
+  if(!qs.length){ alert('这个范围没有题'); return; }
+  state.view='quiz'; state.list=qs; state.idx=0;
+  state.picked=undefined; state.submitted=false; state.correct=0; state.objective=0;
+  render();
+}
+
+function pick(v){
+  const q = state.list[state.idx];
+  if(q.type==='multi'){
+    if(!Array.isArray(state.picked)) state.picked=[];
+    const i = state.picked.indexOf(v);
+    if(i>=0) state.picked.splice(i,1); else state.picked.push(v);
+  } else {
+    state.picked = v;
+  }
+  render();
+}
+
+function isCorrect(q){
+  const p = state.picked;
+  if(q.type==='single') return p===q.answer;
+  if(q.type==='judge') return p===q.answer;
+  if(q.type==='multi') return Array.isArray(p) && p.length===q.answer.length && q.answer.every(a=>p.includes(a));
+  return false;
+}
+
+function submitChoice(){
+  if(state.picked===undefined || (Array.isArray(state.picked)&&state.picked.length===0)){ alert('先选一个'); return; }
+  const q = state.list[state.idx];
+  state.submitted = true; state.objective++;
+  if(isCorrect(q)) state.correct++; else addWrong();
+  render();
+}
+
+function submitQA(){
+  state.picked = document.getElementById('qaInput').value;
+  state.submitted = true;
+  render();
+}
+
+function selfJudge(ok){ if(!ok) addWrong(); next(); }
+
+function addWrong(){
+  const q = state.list[state.idx];
+  const w = store.wrong;
+  if(!w.find(x=>x.id===q.id)){ w.push({id:q.id}); store.wrong = w; }
+}
+
+function next(){
+  if(state.idx < state.list.length-1){
+    state.idx++; state.picked=undefined; state.submitted=false; render();
+  } else { state.view='result'; render(); }
+}
+
+function renderQuiz(){
+  const q = state.list[state.idx];
+  const total = state.list.length;
+  let body='';
+  if(q.type==='single' || q.type==='multi'){
+    body = q.options.map((o,i)=>{
+      let cls='option';
+      if(state.submitted){
+        const ok = Array.isArray(q.answer) ? q.answer.includes(i) : q.answer===i;
+        if(ok) cls+=' correct';
+        else if((Array.isArray(state.picked) ? state.picked.includes(i) : state.picked===i)) cls+=' wrong';
+      }
+      const t = q.type==='single' ? 'radio' : 'checkbox';
+      const ck = Array.isArray(state.picked) ? state.picked.includes(i) : state.picked===i;
+      return `<label class="${cls}"><input type="${t}" name="opt" ${ck?'checked':''} ${state.submitted?'disabled':''} onchange="pick(${i})" style="margin-right:8px">${o}</label>`;
+    }).join('');
+  } else if(q.type==='judge'){
+    body = ['正确','错误'].map((t,i)=>{
+      const val = i===0;
+      let cls='option';
+      if(state.submitted){
+        if(val===q.answer) cls+=' correct'; else if(state.picked===val) cls+=' wrong';
+      }
+      return `<label class="${cls}"><input type="radio" name="opt" ${state.picked===val?'checked':''} ${state.submitted?'disabled':''} onchange="pick(${val})" style="margin-right:8px">${t}</label>`;
+    }).join('');
+  } else if(q.type==='qa'){
+    body = `<textarea id="qaInput" rows="4" placeholder="先自己写要点，再对答案" ${state.submitted?'disabled':''}>${state.picked||''}</textarea>`;
+    if(state.submitted){
+      body += `<div class="analysis"><b>参考答案：</b><br>${q.answer.replace(/\n/g,'<br>')}</div>
+        <div class="row" style="margin-top:10px">
+          <button class="secondary" onclick="selfJudge(true)">掌握了，下一题</button>
+          <button class="secondary" onclick="selfJudge(false)">没掌握，进错题本</button>
+        </div>`;
+    }
+  }
+  let footer='';
+  if(!state.submitted){
+    footer = q.type==='qa'
+      ? `<button class="primary" onclick="submitQA()">查看参考答案</button>`
+      : `<button class="primary" onclick="submitChoice()">提交答案</button>`;
+  } else if(q.type!=='qa'){
+    footer = `<button class="primary" onclick="next()">${state.idx===total-1?'查看结果':'下一题'}</button>`;
+  }
+  const ana = (state.submitted && q.analysis) ? `<div class="analysis"><b>解析：</b><br>${q.analysis.replace(/\n/g,'<br>')}</div>` : '';
+  app.innerHTML = `
+   <div class="card">
+     <div class="progress"><div style="width:${(state.idx+(state.submitted?1:0))/total*100}%"></div></div>
+     <div class="tag">${q.subject} · ${q.chapter} · ${TYPE_NAME[q.type]} · 第 ${state.idx+1}/${total} 题</div>
+     <h2 style="margin-bottom:14px">${q.q}</h2>
+     ${body}${ana}
+     <div style="margin-top:14px">${footer}</div>
+   </div>
+   <button class="secondary" style="width:100%" onclick="if(confirm('退出本轮？进度不保存')){state.view='home';render()}">退出本轮</button>`;
+}
+
+function renderResult(){
+  app.innerHTML = `
+   <div class="card">
+     <h1>本轮结果</h1>
+     <p style="font-size:16px;line-height:2">
+       客观题答对：<b>${state.correct}</b> / ${state.objective}<br>
+       （简答自评不计入；多选全对才得分）<br>
+       错题本累计：${store.wrong.length} 题
+     </p>
+     <div class="row" style="margin-top:14px">
+       <button class="primary" onclick="startQuiz()">再来一轮</button>
+       <button class="secondary" onclick="state.view='home';render()">回首页</button>
+     </div>
+   </div>`;
+}
+
+function renderWrong(){
+  const items = store.wrong.map(x=>QUESTIONS.find(q=>q.id===x.id)).filter(Boolean);
+  app.innerHTML = `
+   <div class="card">
+     <h1>错题本（${items.length}）</h1>
+     ${items.length===0 ? '<p class="muted">还没有错题</p>' : items.map(q=>`
+       <div class="wrong-item">
+         <div>[${TYPE_NAME[q.type]}] ${q.q}</div>
+         <button class="secondary" style="margin-top:6px;padding:6px 10px;font-size:13px" onclick="removeWrong(${q.id})">移除</button>
+       </div>`).join('')}
+     <div class="row" style="margin-top:14px">
+       <button class="primary" ${items.length===0?'disabled':''} onclick="startQuiz(${JSON.stringify(items.map(q=>q.id))}.map(id=>QUESTIONS.find(q=>q.id===id)))">重练错题</button>
+       <button class="secondary" onclick="state.view='home';render()">回首页</button>
+     </div>
+   </div>`;
+}
+function removeWrong(id){ store.wrong = store.wrong.filter(x=>x.id!==id); render(); }
+
+render();
+</script>
+</body>
+</html>
